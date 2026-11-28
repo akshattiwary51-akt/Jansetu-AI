@@ -1,0 +1,10 @@
+[tool.ruff]
+line-length = 100
+exclude = ["migrations", ".venv"]
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+[tool.ruff.lint.per-file-ignores]
+"app/api/*.py" = ["E501"]  # Swagger YAML docstrings

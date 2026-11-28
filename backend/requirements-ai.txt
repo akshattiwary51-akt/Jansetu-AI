@@ -1,0 +1,2 @@
+# Optional semantic embeddings (large download). Set EMBEDDINGS=sentence-transformers.
+sentence-transformers==6.3.0

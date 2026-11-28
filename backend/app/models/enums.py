@@ -1,0 +1,39 @@
+from enum import StrEnum
+
+
+class Role(StrEnum):
+    CITIZEN = "CITIZEN"
+    OFFICER = "OFFICER"
+    ADMIN = "ADMIN"
+
+
+class DocumentStatus(StrEnum):
+    UPLOADED = "UPLOADED"
+    EXTRACTED = "EXTRACTED"
+    CITIZEN_CONFIRMED = "CITIZEN_CONFIRMED"
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class ApplicationStatus(StrEnum):
+    DRAFT = "DRAFT"
+    SUBMITTED = "SUBMITTED"
+    AI_VERIFICATION = "AI_VERIFICATION"
+    OFFICER_REVIEW = "OFFICER_REVIEW"
+    CORRECTION_REQUIRED = "CORRECTION_REQUIRED"
+    RESUBMITTED = "RESUBMITTED"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    COMPLETED = "COMPLETED"
+
+
+class CheckStatus(StrEnum):
+    PASSED = "passed"
+    FAILED = "failed"
+    REVIEW_REQUIRED = "review_required"
+
+
+class Decision(StrEnum):
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CORRECTION_REQUIRED = "CORRECTION_REQUIRED"

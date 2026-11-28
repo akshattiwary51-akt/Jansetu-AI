@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy-900: #0b1f3a;
+  --color-navy-700: #17365f;
+  --color-saffron-500: #e8871e;
+  --color-saffron-700: #9a5208;
+  --color-leaf-600: #1e7a46;
+  --color-paper: #f6f8fb;
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+}
+
+body { @apply bg-paper text-navy-900 antialiased; }
+:focus-visible { outline: 3px solid var(--color-saffron-500); outline-offset: 2px; }
