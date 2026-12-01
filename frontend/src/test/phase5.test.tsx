@@ -22,7 +22,7 @@ const show = (ui: ReactNode, path = "/a/1") => render(
 const application = (assigned: boolean) => ({
   id: 1, reference: "JS-1", service_name: "Sample", status: "OFFICER_REVIEW", priority: 0,
   form_data: {}, form_fields: [], documents: [], deadline_at: null, comments: [], decisions: [],
-  history: [], assigned_to_me: assigned, assigned_to: assigned ? "Me" : null,
+  history: [], redacted: false, assigned_to_me: assigned, assigned_to: assigned ? "Me" : null,
   report: { id: 7, completeness: "complete", recommended_action: "Officer review required",
     missing_documents: [], note: "n", generated_at: "", checks: [] },
 });

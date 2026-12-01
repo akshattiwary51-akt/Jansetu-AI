@@ -8,7 +8,7 @@ from sqlalchemy import delete
 from .extensions import db
 from .models import RevokedToken
 from .models.base import utcnow
-from .services import processing
+from .services import processing, retention
 
 log = logging.getLogger(__name__)
 celery = Celery("jansetu")
@@ -19,6 +19,7 @@ celery.conf.update(
         "purge-revoked-tokens": {"task": "purge_tokens", "schedule": 3600.0},
         "requeue-waiting": {"task": "requeue_waiting", "schedule": 60.0},
         "escalate-overdue": {"task": "escalate_overdue", "schedule": 300.0},
+        "apply-retention": {"task": "apply_retention", "schedule": 86400.0},
     })
 
 
@@ -42,6 +43,12 @@ def escalate_overdue():
 def purge_tokens():
     db.session.execute(delete(RevokedToken).where(RevokedToken.expires_at < utcnow()))
     db.session.commit()
+
+
+@celery.task(name="apply_retention")
+def apply_retention():
+    result = retention.run(apply=True)  # does nothing while both periods are 0
+    log.info("Retention: %s", result)
 
 
 def dispatch_verification(application_id: int) -> None:

@@ -102,7 +102,8 @@ def _sample_guideline(service) -> list[list[str]]:
 
 
 def _sample_knowledge() -> None:
-    admin = db.session.scalar(select(User).where(User.email == "admin@demo.example"))
+    admin = db.session.execute(
+        select(User).where(User.email == "admin@demo.example")).scalar_one()
     for service in db.session.scalars(select(GovernmentService).where(
             GovernmentService.slug.in_([s[0] for s in SERVICES]))).all():
         title = f"SAMPLE guideline: {service.name}"

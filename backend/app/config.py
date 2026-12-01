@@ -8,6 +8,8 @@ def _bool(name: str, default: bool = False) -> bool:
 
 def load_config() -> dict:
     env = os.getenv("APP_ENV", "production")
+    if env not in {"development", "test", "production"}:
+        raise RuntimeError("APP_ENV must be development, test or production")
     secret = os.getenv("SECRET_KEY", "")
     jwt_secret = os.getenv("JWT_SECRET_KEY", "")
     database_url = os.getenv("DATABASE_URL", "")
@@ -18,6 +20,8 @@ def load_config() -> dict:
             raise RuntimeError(f"{name} must be set to a random value of at least 32 characters")
     return {
         "APP_ENV": env,
+        "MOCK_MAIL_LOG_TOKENS": _bool("MOCK_MAIL_LOG_TOKENS"),
+        "SESSION_MAX_DAYS": int(os.getenv("SESSION_MAX_DAYS") or 7),
         "SECRET_KEY": secret,
         "JWT_SECRET_KEY": jwt_secret,
         "SQLALCHEMY_DATABASE_URI": database_url,
@@ -51,4 +55,15 @@ def load_config() -> dict:
         "STORAGE_PATH": os.getenv("STORAGE_PATH", "var/documents"),
         "S3_BUCKET": os.getenv("S3_BUCKET", "jansetu-documents"),
         "S3_ENDPOINT_URL": os.getenv("S3_ENDPOINT_URL", ""),
+        "SCANNER": os.getenv("SCANNER", "none"),
+        "CLAMD_HOST": os.getenv("CLAMD_HOST", "clamav"),
+        "CLAMD_PORT": int(os.getenv("CLAMD_PORT", "3310")),
+        "ALLOW_UNSCANNED_UPLOADS": _bool("ALLOW_UNSCANNED_UPLOADS"),
+        # 0 means keep. Set these only from an approved retention policy.
+        "RETENTION_CLOSED_DAYS": int(os.getenv("RETENTION_CLOSED_DAYS") or 0),
+        "RETENTION_NOTIFICATION_DAYS": int(os.getenv("RETENTION_NOTIFICATION_DAYS") or 0),
+        # Per client address. An office behind one address may need more.
+        "LOGIN_RATE_LIMIT": os.getenv("LOGIN_RATE_LIMIT") or "10 per minute",
+        "TRUSTED_PROXIES": int(os.getenv("TRUSTED_PROXIES", "1")),
+        "RATELIMIT_DEFAULT": os.getenv("RATELIMIT_DEFAULT", "600 per minute"),
     }

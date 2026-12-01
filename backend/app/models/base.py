@@ -21,7 +21,7 @@ def fk(target: str, *, nullable: bool = False, ondelete: str = "RESTRICT", **kw)
                             index=not kw.get("unique", False), **kw)
 
 
-class Base(db.Model):
+class Base(db.Model):  # type: ignore[name-defined]  # Flask-SQLAlchemy
     __abstract__ = True
     id = db.mapped_column(db.Integer, primary_key=True)
     created_at = db.mapped_column(db.DateTime(timezone=True), nullable=False, default=utcnow)

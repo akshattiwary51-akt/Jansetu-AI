@@ -66,9 +66,14 @@ Overdue reviews are flagged (never decided). The 15 day target on sample service
 demo data, not a legal deadline.
 
 ## Administration and analytics [built]
-Rules are immutable per policy version; an application keeps the version it started with. Required
+Rules are immutable per policy version; a submitted application keeps its version, and a draft
+must move to the current one before it can be sent. Required
 documents and form fields are **not** versioned, so existing fields cannot be removed or retyped.
 Analytics are computed on request from stored records over applications first submitted in the
 period. Average time is first submission to final decision, including time waiting for the citizen.
 Document status counts cover the whole vault. Rows with `is_simulated` are excluded unless asked
 for, and are always excluded from officer queues, assignment, escalation and retries.
+
+## Operations [built]
+Uploads pass a scanner adapter (`clamd` protocol). A daily task applies opt-in retention. Staff pages
+are loaded on demand. Chroma sits on an internal network of its own.

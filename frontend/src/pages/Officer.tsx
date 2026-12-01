@@ -296,6 +296,10 @@ export function OfficerReview() {
         {a.deadline_at && ` · internal target ${new Date(a.deadline_at).toLocaleDateString()}`}
       </PageTitle>
       {action.isError && <div className="mb-3"><Alert>{errorMessage(action.error)}</Alert></div>}
+      {a.redacted && (
+        <div className="mb-3"><Alert tone="info">Personal data was removed under the retention
+          policy. Decisions and status history remain.</Alert></div>
+      )}
       <Handling a={a} act={act} busy={busy} />
       {a.report ? (
         <Card>

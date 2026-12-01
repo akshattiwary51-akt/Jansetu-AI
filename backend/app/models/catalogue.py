@@ -1,5 +1,12 @@
+from typing import TYPE_CHECKING
+
+from sqlalchemy.orm import Mapped, relationship
+
 from ..extensions import db
 from .base import Base, fk
+
+if TYPE_CHECKING:
+    from .identity import Department
 
 
 class GovernmentService(Base):
@@ -19,8 +26,9 @@ class GovernmentService(Base):
     processing_target_days = db.mapped_column(db.Integer)  # internal target, not a legal deadline
     is_sample = db.mapped_column(db.Boolean, nullable=False, default=True)
     is_active = db.mapped_column(db.Boolean, nullable=False, default=True)
-    department = db.relationship("Department")
-    policies = db.relationship("ServicePolicy", order_by="ServicePolicy.version")
+    department: Mapped["Department"] = relationship("Department")
+    policies: Mapped[list["ServicePolicy"]] = relationship(
+        "ServicePolicy", order_by="ServicePolicy.version")
 
 
 class ServicePolicy(Base):
@@ -57,7 +65,8 @@ class KnowledgeDocument(Base):
     page_count = db.mapped_column(db.Integer, nullable=False, server_default="0")
     is_sample = db.mapped_column(db.Boolean, nullable=False, default=False, server_default="false")
     is_active = db.mapped_column(db.Boolean, nullable=False, default=True, server_default="true")
-    chunks = db.relationship("KnowledgeChunk", order_by="KnowledgeChunk.position")
+    chunks: Mapped[list["KnowledgeChunk"]] = relationship(
+        "KnowledgeChunk", order_by="KnowledgeChunk.position")
 
 
 class KnowledgeChunk(Base):

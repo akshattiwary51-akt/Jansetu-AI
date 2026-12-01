@@ -31,7 +31,7 @@ def _summary(a: Application, s: GovernmentService) -> dict:
 
 
 def _detail(a: Application):
-    s = db.session.get(GovernmentService, a.service_id)
+    s = db.session.get_one(GovernmentService, a.service_id)
     history = db.session.scalars(select(ApplicationStatusHistory).where(
         ApplicationStatusHistory.application_id == a.id).order_by(ApplicationStatusHistory.id))
     draft = a.status in EDITABLE

@@ -7,7 +7,18 @@ def body(schema):
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         raise ApiError(400, "invalid_json", "Send a JSON object.")
+    if _has_nul(data):
+        raise ApiError(422, "validation_error", "Text contains an unsupported character.")
     return schema.model_validate(data)
+
+
+def _has_nul(value) -> bool:
+    """PostgreSQL cannot store U+0000; refuse it instead of failing later."""
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(_has_nul(k) or _has_nul(v) for k, v in value.items())
+    return isinstance(value, list) and any(_has_nul(v) for v in value)
 
 
 def page_args() -> tuple[int, int]:

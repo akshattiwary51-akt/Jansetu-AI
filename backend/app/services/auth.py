@@ -92,7 +92,7 @@ def reset_password(token: str, password: str) -> None:
         .with_for_update())
     if not row or row.used_at or row.expires_at < utcnow():
         raise ApiError(400, "invalid_reset_token", "This reset code is invalid or has expired.")
-    user = db.session.get(User, row.user_id)
+    user = db.session.get_one(User, row.user_id)
     user.set_password(password)
     user.token_version += 1
     for other in db.session.scalars(select(PasswordResetToken).where(

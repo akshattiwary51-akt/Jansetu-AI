@@ -47,7 +47,7 @@ def _clean(field: str, raw: str) -> str | None:
 def extract_fields(text: str) -> dict:
     fields = {}
     for field, label in LABELS.items():
-        match = re.search(rf"(?im)^[\s|]*{label}\s*[:\-–]\s*(.+)$", text)
+        match = re.search(rf"(?im)^[ \t\r\f\v\xa0|]*{label}\s*[:\-–]\s*(.+)$", text)
         if match and (value := _clean(field, match.group(1))):
             fields[field] = value
     return fields
@@ -55,11 +55,17 @@ def extract_fields(text: str) -> dict:
 
 def mask_numbers(text: str) -> str:
     """Hide long identifiers (for example 12-digit ID numbers) before text is stored."""
-    return re.sub(r"\b(?:\d[ -]?){8,}(\d{4})\b", r"••••\1", text)
+
+    def mask(match: re.Match) -> str:
+        digits = re.sub(r"\D", "", match.group())
+        return "••••" + digits[-4:] if len(digits) >= 12 else match.group()
+
+    # Each run of digits is matched once, so the time stays proportional to the text.
+    return re.sub(r"(?<!\d)\d(?:[ -]?\d)*", mask, text)
 
 
 def suggest_category(text: str) -> str | None:
     low = text.lower()
     scores = {c: sum(low.count(w) for w in words) for c, words in CATEGORY_WORDS.items()}
-    best = max(scores, key=scores.get)
+    best = max(scores, key=lambda c: scores[c])
     return best if scores[best] else None

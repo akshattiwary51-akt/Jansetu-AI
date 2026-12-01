@@ -9,4 +9,4 @@ COPY . .
 RUN useradd --system app && mkdir -p /data/documents && chown app /data/documents && chmod 700 /data/documents
 USER app
 EXPOSE 5000
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--timeout", "120", "--access-logfile", "-", "wsgi:app"]
+CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "2", "--worker-class", "gthread", "--threads", "4", "--timeout", "120", "--access-logfile", "-", "wsgi:app"]

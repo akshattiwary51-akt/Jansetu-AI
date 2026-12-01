@@ -1,6 +1,6 @@
 # JanSetu AI
 
-Prototype of an AI-assisted government services platform. **Phases 1 to 5 of 6.** Synthetic data and
+Prototype of an AI-assisted government services platform. **All 6 phases are built; Docker has not been run.** Synthetic data and
 sample policies only; not an official government system.
 
 ## Start with Docker Compose
@@ -49,6 +49,10 @@ ticked, and never shown to officers.
 Keep your `.env`, run `docker compose up --build -d` (runs migrations), then run `seed` again to add
 anything missing (form fields, sample rules, sample guidelines).
 
+## Upload scanning
+`docker compose --profile scan up --build -d` with `SCANNER=clamav` in `.env`. Without it, uploads are
+**not scanned**.
+
 ## Background processing
 The `worker` service runs pre-verification (Celery), retries lost submissions every minute and flags
 overdue reviews every five minutes. Without a worker, set `TASKS_MODE=inline` for local use.
@@ -67,6 +71,10 @@ If the assistant finds nothing after containers are recreated, run `knowledge-re
 Default: a private Docker volume. For an S3-compatible server set `STORAGE_BACKEND=s3`, `S3_BUCKET`,
 `S3_ENDPOINT_URL` and the `AWS_*` keys in `.env`; create the private bucket first.
 
+## Password recovery in the local demo
+No email is sent. Set `MOCK_MAIL_LOG_TOKENS=true` in `.env` (development only) and read the code in
+`docker compose logs backend`.
+
 ## Demo reset (erases all data; refused when APP_ENV=production)
 ```sh
 docker compose exec backend flask --app wsgi demo-reset
@@ -78,7 +86,7 @@ Needs Python 3.13, Node 22, PostgreSQL 16, Tesseract with `eng` and `hin` data (
 # backend
 cd backend && python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt
 export TEST_DATABASE_URL=postgresql+psycopg://USER:PASS@localhost:5432/jansetu_test
-pytest && ruff check .          # tests drop all tables in the _test database
+pytest && ruff check . && mypy  # tests drop all tables in the _test database
 
 export APP_ENV=development COOKIE_SECURE=false REDIS_URL=memory:// TASKS_MODE=inline \
   DATABASE_URL=postgresql+psycopg://USER:PASS@localhost:5432/jansetu_dev \
@@ -89,14 +97,12 @@ flask --app wsgi db upgrade && flask --app wsgi seed && flask --app wsgi run
 cd frontend && npm ci && npm run dev      # proxies /api to 127.0.0.1:5000
 npm run typecheck && npm run lint && npm test && npm run build
 ```
+Dependency audit: `pip-audit -r backend/requirements.txt` and `npm audit`.
 Browser smoke test: `BASE_URL=http://localhost:8080 DEMO_PASSWORD=... python e2e/smoke.py`
 (creates test accounts and files; use a demo database).
 
 ## Deployment
-Before any non-local use: terminate TLS in front of the frontend, set `APP_ENV=production` and
-`COOKIE_SECURE=true`, configure a real mail adapter, create the first administrator through a
-controlled process (not built yet; demo seeding is disabled in production), back up PostgreSQL,
-and work through `docs/SECURITY.md`.
+See `docs/DEPLOYMENT.md` before any non-local use.
 
 ## Documents
 See `docs/` and `DEVELOPMENT_PROGRESS.md`.

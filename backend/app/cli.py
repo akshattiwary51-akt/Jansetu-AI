@@ -3,14 +3,18 @@ from pathlib import Path
 
 import click
 from flask import current_app
+from pydantic import ValidationError
 from sqlalchemy import select
 
 from .adapters.storage import get_storage
+from .errors import ApiError
 from .extensions import db
-from .models import Document, KnowledgeDocument
+from .models import Document, KnowledgeDocument, Role, User
 from .sample_pdf import make_pdf
+from .schemas import Register
 from .seed import seed
-from .services import ai, knowledge
+from .services import ai, audit, deployment, knowledge, retention
+from .services.auth import new_user
 from .services.simulation import simulate
 
 
@@ -27,6 +31,50 @@ def _require_non_production():
 
 
 def register_cli(app):
+    @app.cli.command("create-admin")
+    @click.option("--email", prompt=True)
+    @click.option("--name", prompt="Full name")
+    @click.option("--password", prompt=True, hide_input=True, confirmation_prompt=True,
+                  help="Omit to be asked (keeps it out of the shell history).")
+    @click.option("--additional", is_flag=True, help="Allow when an administrator already exists.")
+    def create_admin(email, name, password, additional):
+        """Create an administrator. The way to make the first one in production."""
+        exists = db.session.scalar(
+            select(User.id).where(User.role == Role.ADMIN, User.is_active).limit(1))
+        if exists and not additional:
+            raise click.ClickException(
+                "An administrator already exists. Use --additional to add another.")
+        try:
+            data = Register(email=email, full_name=name, password=password)
+            user = new_user(**data.model_dump(), role=Role.ADMIN)
+        except ValidationError as exc:
+            raise click.ClickException("; ".join(
+                f"{e['loc'][0]}: {e['msg']}" for e in exc.errors())) from exc
+        except ApiError as exc:
+            raise click.ClickException(exc.message) from exc
+        audit.record("admin.created_from_cli", target=f"user:{user.id}")
+        db.session.commit()
+        click.echo(f"Administrator {user.email} created.")
+
+    @app.cli.command("retention-run")
+    @click.option("--apply", "apply_", is_flag=True, help="Actually remove data (irreversible).")
+    def retention_run(apply_):
+        """Show, or with --apply remove, data past the configured retention periods."""
+        result = retention.run(apply=apply_)
+        verb = "Removed" if apply_ else "Due (nothing changed)"
+        click.echo(f"{verb}: personal data of {result['applications']} closed application(s), "
+                   f"{result['notifications']} notification(s).")
+
+    @app.cli.command("check-deployment")
+    def check_deployment():
+        """List settings and data that are unfit for real use. Exits 1 if any."""
+        problems = deployment.config_problems(current_app.config) + deployment.data_problems()
+        for problem in problems:
+            click.echo(f"- {problem}")
+        if problems:
+            raise SystemExit(1)
+        click.echo("No problems found by this check. It is not a security review.")
+
     @app.cli.command("sample-documents")
     @click.argument("folder", type=click.Path(file_okay=False, path_type=Path))
     def sample_documents(folder):

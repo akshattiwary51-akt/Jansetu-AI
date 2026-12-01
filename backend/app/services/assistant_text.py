@@ -1,5 +1,6 @@
 """English and Hindi wording. Policy passages are quoted in their original language.
 The Hindi strings need review by a fluent speaker before public use."""
+from typing import Any
 
 # Order matters: "why was my application rejected" is a reason, not a status question.
 INTENTS = [
@@ -39,7 +40,7 @@ STATUS_NAMES = {
                                "सुधार आवश्यक", "दोबारा जमा", "स्वीकृत", "अस्वीकृत", "पूर्ण"],
                    strict=True)),
 }
-TEXT = {
+TEXT: dict[str, dict[str, Any]] = {
     "en": {
         "hello": "Hello. Ask me about a service, eligibility, documents or application status.",
         "which_service": "Which service do you mean?",

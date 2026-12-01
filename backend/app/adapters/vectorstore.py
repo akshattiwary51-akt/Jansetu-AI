@@ -10,8 +10,8 @@ class ChromaStore:
         settings = Settings(anonymized_telemetry=False)
         if url:
             parsed = urlparse(url)
-            self.client = chromadb.HttpClient(host=parsed.hostname, port=parsed.port or 8000,
-                                              settings=settings)
+            self.client = chromadb.HttpClient(
+                host=parsed.hostname or "localhost", port=parsed.port or 8000, settings=settings)
         elif path:
             self.client = chromadb.PersistentClient(path=path, settings=settings)
         else:

@@ -20,6 +20,7 @@ from .workflow import transition
 
 S = ApplicationStatus
 WAITING = (S.SUBMITTED, S.RESUBMITTED)
+MAX_READ_ATTEMPTS = 3
 
 
 def notify(user_id: int, title: str, body: str) -> None:
@@ -54,13 +55,24 @@ def assign(application: Application) -> int | None:
 
 def verify_application(application_id: int) -> bool:
     """SUBMITTED/RESUBMITTED -> AI_VERIFICATION -> OFFICER_REVIEW in one transaction."""
-    application = db.session.scalar(select(Application).where(
-        Application.id == application_id).with_for_update())
-    if not application or application.status not in WAITING:
+    def locked():
+        found = db.session.scalar(select(Application).where(Application.id == application_id)
+                                  .with_for_update().execution_options(populate_existing=True))
+        if found and found.status in WAITING:
+            return found
         db.session.rollback()
+        return None
+
+    if not (application := locked()):
         return False
+    # Counted and committed first, so an attempt that kills the worker still counts.
+    application.verify_attempts += 1
+    db.session.commit()
+    if not (application := locked()):
+        return False
+    read_files = application.verify_attempts <= MAX_READ_ATTEMPTS
     transition(application, S.AI_VERIFICATION, None)
-    report = create_report(application)
+    report = create_report(application, read_files=read_files)
     transition(application, S.OFFICER_REVIEW, None)
     application.escalated_at = None
     if report.completeness == "incomplete":

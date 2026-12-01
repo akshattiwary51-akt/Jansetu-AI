@@ -3,6 +3,7 @@
 Reasons must not contain personal values: they say what differs, not what the values are.
 """
 import logging
+import time
 from datetime import date
 
 from sqlalchemy import func, select
@@ -29,6 +30,8 @@ PASSED, FAILED, REVIEW = CheckStatus.PASSED, CheckStatus.FAILED, CheckStatus.REV
 CATEGORY = {"identity": "Identity Document", "address": "Address Proof",
             "income": "Income Proof", "birth": "Birth Proof",
             "education": "Educational Certificate", "supporting": "Supporting Document"}
+READ_SECONDS = 120
+
 # application field -> (extracted field, label)
 COMPARISONS = {"applicant_name": ("name", "Name Information"),
                "date_of_birth": ("date_of_birth", "Date of Birth"),
@@ -48,11 +51,13 @@ def _matches(field: str, declared, found: str) -> bool:
     return overlap == 1 if field == "applicant_name" else overlap >= 0.7
 
 
-def _read(document: Document) -> tuple[dict, bool, str | None]:
+def _read(document: Document, may_read: bool) -> tuple[dict, bool, str | None]:
     """(values to compare, whether the citizen changed any, problem). Changes nothing stored."""
     stored = document.extracted_fields or {}
     original = stored.get("ocr")
     if original is None:
+        if not may_read:
+            return {}, False, "it was not read automatically; check it by eye"
         try:
             result = ai.ocr().read(get_storage().get(document.object_key), document.mime_type)
         except Exception:
@@ -95,9 +100,10 @@ def _duplicate_checks(application: Application, documents: list[Document]):
                    "An identical file exists in another account; check before relying on it")
 
 
-def build_checks(application: Application) -> tuple[list[tuple], list[str]]:
+def build_checks(application: Application, *,
+                 read_files: bool = True) -> tuple[list[tuple], list[str]]:
     """Returns [(name, status, reason)] and the missing document categories."""
-    service = db.session.get(GovernmentService, application.service_id)
+    service = db.session.get_one(GovernmentService, application.service_id)
     checks: list[tuple] = []
     blank = [f["label"] for f in service.form_fields
              if f["required"] and application.form_data.get(f["name"]) in (None, "")]
@@ -113,6 +119,7 @@ def build_checks(application: Application) -> tuple[list[tuple], list[str]]:
         DocumentAccessConsent.revoked_at.is_(None))))
 
     readable, usable_categories = [], set()
+    deadline = time.monotonic() + READ_SECONDS  # stays well inside the task time limit
     for document in documents:
         name = CATEGORY[document.category]
         if document.id not in consented:
@@ -122,7 +129,8 @@ def build_checks(application: Application) -> tuple[list[tuple], list[str]]:
             checks.append((name, FAILED, "The document has expired"))
             continue
         usable_categories.add(document.category)
-        values, changed, problem = _read(document)
+        values, changed, problem = _read(
+            document, read_files and time.monotonic() < deadline)
         if problem:
             checks.append((name, REVIEW, f"Uploaded, but {problem}"))
             continue
@@ -167,10 +175,10 @@ def build_checks(application: Application) -> tuple[list[tuple], list[str]]:
     return checks, missing
 
 
-def create_report(application: Application) -> VerificationReport:
+def create_report(application: Application, *, read_files: bool = True) -> VerificationReport:
     try:
         with db.session.begin_nested():
-            checks, missing = build_checks(application)
+            checks, missing = build_checks(application, read_files=read_files)
         completeness = ("incomplete" if missing or any(
             n == "Mandatory Fields" and s == FAILED for n, s, _ in checks) else "complete")
     except Exception:

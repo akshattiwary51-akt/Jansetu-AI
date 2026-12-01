@@ -34,6 +34,10 @@ class Login(Strict):
     password: str = Field(min_length=1, max_length=128)
 
 
+class ChangePassword(Password):
+    current_password: str = Field(min_length=1, max_length=128)
+
+
 class Forgot(Strict):
     email: EmailStr
 

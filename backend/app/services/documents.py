@@ -1,4 +1,5 @@
 import hashlib
+import threading
 import uuid
 from datetime import date
 
@@ -27,6 +28,10 @@ from .workflow import EDITABLE
 # The type is decided by file content, never by the client's filename or Content-Type.
 SIGNATURES = {b"%PDF-": ("application/pdf", ".pdf"), b"\x89PNG\r\n\x1a\n": ("image/png", ".png"),
               b"\xff\xd8\xff": ("image/jpeg", ".jpg")}
+
+
+# Per web process: reading files may not occupy every request thread.
+_readers = threading.BoundedSemaphore(2)
 
 
 def _clean_name(name: str, extension: str) -> str:
@@ -134,10 +139,14 @@ def _editable(citizen: User, document_id: int) -> Document:
 
 def extract(citizen: User, document_id: int) -> Document:
     document = _editable(citizen, document_id)
+    if not _readers.acquire(timeout=5):
+        raise ApiError(503, "busy", "Document reading is busy. Try again in a minute.")
     try:
         result = ai.ocr().read(get_storage().get(document.object_key), document.mime_type)
     except OcrError as exc:
         raise ApiError(422, "extraction_failed", str(exc)) from exc
+    finally:
+        _readers.release()
     if not result.text.strip():
         raise ApiError(422, "no_text", "No readable text was found in this document.")
     document.extracted_fields = {

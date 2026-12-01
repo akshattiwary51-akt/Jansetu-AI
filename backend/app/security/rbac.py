@@ -1,3 +1,4 @@
+from datetime import timedelta
 from functools import wraps
 
 from flask_jwt_extended import current_user, verify_jwt_in_request
@@ -5,6 +6,8 @@ from flask_jwt_extended import current_user, verify_jwt_in_request
 from ..errors import ApiError, error_response
 from ..extensions import db, jwt
 from ..models import RevokedToken, Role, User
+from ..models.base import utcnow
+from ..services import audit
 
 
 @jwt.user_identity_loader
@@ -45,8 +48,20 @@ def expired(_header, _data):
     return error_response(401, "token_expired", "Your session expired.")
 
 
+# Two requests may race with one cookie; later than this, a second use means a copied token.
+REPLAY_GRACE = timedelta(seconds=10)
+
+
 @jwt.revoked_token_loader
-def revoked(_header, _data):
+def revoked(_header, data):
+    if data.get("type") == "refresh":
+        row = db.session.query(RevokedToken).filter_by(jti=data["jti"]).first()
+        user = db.session.get(User, int(data["sub"]))
+        if row and user and user.token_version == data.get("ver") \
+                and utcnow() - row.created_at > REPLAY_GRACE:
+            user.token_version += 1  # ends every session, including the copier's
+            audit.record("auth.refresh_reuse", target=f"user:{user.id}")
+            db.session.commit()
     return error_response(401, "token_revoked", "Your session has ended. Sign in again.")
 
 

@@ -159,12 +159,12 @@ def respond(user: User, message: str, language: str, context: dict) -> dict:
         if not _rule_fields(service):
             return _reply(t["no_information"], intent=intent, service=service, confidence="none")
         return _continue_eligibility(service, {}, t)
-    if intent == "documents":
+    if intent == "documents" and service:
         names = [CATEGORY_NAMES[language].get(c, c) for c in service.required_documents]
         return _reply(t["documents"].format(service=service.name) + "\n" + "\n".join(
             f"- {n}" for n in names), intent=intent, service=service,
             sources=_catalogue_source(service, "Required documents"))
-    if intent == "apply":
+    if intent == "apply" and service:
         text = "\n".join([t["apply"].format(service=service.name), service.instructions,
                           " → ".join(service.processing_stages)])
         return _reply(text, intent=intent, service=service,

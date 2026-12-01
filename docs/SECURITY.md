@@ -20,9 +20,9 @@
 
 ## Known limitations
 - Registration reveals whether an email already has an account (409). Email verification would fix this.
-- Sign-in throttling is per IP address; there is no per-account lockout.
+- Sign-in is throttled per address and, for failed attempts, per account.
 - Signing out ends every session of the account, on all devices.
-- Access is department-scoped by design, but no department-scoped endpoint exists yet.
+- Officer access is department-scoped on every officer endpoint.
 
 ## Documents and consent (Phase 2)
 - Type is decided by file signature; 10 MB limit; random object keys; files readable only by the app user.
@@ -31,9 +31,9 @@
 - Officers need: submitted application, their department, document attached, consent not revoked.
 - Administrators cannot open citizen documents.
 - Attaching grants nothing; consent is recorded at submission and can be revoked.
-- Limitations: **no malware scanning** (adapter is a placeholder); no application-level encryption at
+- Limitations: malware scanning only when `SCANNER=clamav`; no application-level encryption at
   rest (use encrypted disks or server-side encryption); the signature check does not prove a file is
-  well formed; revocation cannot recall a copy already downloaded; no retention policy yet.
+  well formed; revocation cannot recall a copy already downloaded; retention is opt-in (see DEPLOYMENT.md).
 
 ## AI (Phase 3)
 - OCR output is never treated as proof of authenticity; citizen confirmation is not verification.
@@ -66,5 +66,37 @@
 - Citizens see decision, reason and messages addressed to them, never internal notes or officer names.
 - Administrators see aggregates and configuration, not application contents or documents.
 
-## Planned with later phases
-Malware scanner integration, retention and deletion policy.
+## Upload scanning
+`SCANNER=clamav` fails closed. `SCANNER=none` does not scan. Scanning does not prove a file is safe.
+
+## Hardening
+- API responses are `no-store` and `nosniff`; HSTS in production.
+- Default limit 600 requests a minute per address; sign-in per address (configurable) plus 30 failed
+  attempts an hour per account. Someone who knows an email can therefore lock that account for up
+  to an hour.
+- Containers for backend and worker drop all capabilities.
+
+## Known unfixed dependency advisories (checked 1 Dec 2026)
+ChromaDB 1.5.9 server: CVE-2026-45829 and -45833 (code execution), -45830 and -45831 (missing
+authorisation checks). pip-audit lists no fixed version. Mitigation: no published port; its network
+is internal and shared only with backend and worker; it holds only search vectors and IDs for policy documents, no citizen
+records. This reduces exposure but does not remove the flaws. Re-check with
+`pip-audit -r requirements.txt` and upgrade when a fix is released, or replace it.
+`npm audit` reported no vulnerabilities.
+
+## Review on 1 Dec 2026
+A second AI agent, not shown the author's conclusions, reviewed the code. This is **not** an
+independent human audit or penetration test. It reported six problems, all now fixed with tests:
+extreme PDF page sizes exhausting memory; slow patterns and file reading blocking the API;
+unbounded verification retries; reset tokens logged by default Compose settings; undetected reuse
+of a rotated refresh token; drafts accepted by closed services.
+
+Controls added: page size and aspect limits, 45 s per file, 10 documents per application,
+at most 2 files read at once per web process, file reading skipped after 3 failed attempts,
+2 GB container memory limit, session maximum of `SESSION_MAX_DAYS`.
+
+Still open: text extraction from a hostile PDF runs inside the web process and the PDF library has
+no memory or time limit of its own. Moving it to an isolated worker is recommended.
+
+## Not built
+Multi-factor sign-in, encryption of files by the application, account erasure requests.

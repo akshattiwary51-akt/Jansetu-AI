@@ -18,6 +18,7 @@ from ..models import (
     OfficerAssignment,
     Role,
     User,
+    VerificationReport,
 )
 from ..schemas import Assign, Comment, MakeDecision, Priority
 from ..security.rbac import roles_required
@@ -53,18 +54,35 @@ def _date_arg(name):
         raise ApiError(422, "invalid_date", "Dates are YYYY-MM-DD.") from None
 
 
-def _summary(a: Application, s: GovernmentService) -> dict:
-    report = latest_report(a.id)
-    assignee = service.assignee_id(a.id)
-    return {"id": a.id, "reference": a.reference, "service_name": s.name,
+def _summaries(rows) -> list[dict]:
+    """Queue entries with two extra queries in total, however long the page is."""
+    ids = [a.id for a, _ in rows]
+    newest = (select(func.max(VerificationReport.id))
+              .where(VerificationReport.application_id.in_(ids))
+              .group_by(VerificationReport.application_id))
+    reports = {r.application_id: r for r in db.session.scalars(
+        select(VerificationReport).where(VerificationReport.id.in_(newest)))}
+    assignees = {application_id: (officer_id, name) for application_id, officer_id, name in
+                 db.session.execute(
+                     select(OfficerAssignment.application_id, User.id, User.full_name)
+                     .join(User, User.id == OfficerAssignment.officer_id)
+                     .where(OfficerAssignment.application_id.in_(ids),
+                            OfficerAssignment.unassigned_at.is_(None)))}
+    result = []
+    for a, s in rows:
+        report = reports.get(a.id)
+        officer_id, name = assignees.get(a.id, (None, None))
+        result.append({
+            "id": a.id, "reference": a.reference, "service_name": s.name,
             "status": a.status.value, "priority": a.priority,
             "submitted_at": a.submitted_at.isoformat() if a.submitted_at else None,
             "deadline_at": a.deadline_at.isoformat() if a.deadline_at else None,
-            "escalated": a.escalated_at is not None, "assigned_to_me": assignee == current_user.id,
-            "assigned_to": db.session.get(User, assignee).full_name if assignee else None,
+            "escalated": a.escalated_at is not None,
+            "assigned_to_me": officer_id == current_user.id, "assigned_to": name,
             "completeness": report.completeness if report else None,
             "missing_documents": report.missing_documents if report else [],
-            "service_slug": s.slug}
+            "service_slug": s.slug, "redacted": a.redacted_at is not None})
+    return result
 
 
 @bp.get("/officer/summary")
@@ -124,7 +142,7 @@ def queue():
     rows = db.session.execute(
         query.order_by(Application.priority.desc(), Application.submitted_at, Application.id)
         .offset((page - 1) * size).limit(size)).all()
-    return jsonify(items=[_summary(a, s) for a, s in rows], page=page, total=total)
+    return jsonify(items=_summaries(rows), page=page, total=total)
 
 
 def _review(application_id: int, *, viewed: bool = False):
@@ -158,8 +176,9 @@ def _review(application_id: int, *, viewed: bool = False):
     history = db.session.scalars(select(ApplicationStatusHistory).where(
         ApplicationStatusHistory.application_id == a.id).order_by(ApplicationStatusHistory.id))
     return jsonify(application={
-        **_summary(a, s), "documents": documents,
-        "form_data": {} if open_for_edit else a.form_data, "form_fields": s.form_fields,
+        **_summaries([(a, s)])[0], "documents": documents,
+        "form_data": {} if open_for_edit else a.form_data,
+        "form_fields": [] if a.redacted_at else s.form_fields,
         "report": report_json(report, a.reference) | {"id": report.id} if report else None,
         "comments": [{"author": n, "body": c.body, "is_internal": c.is_internal,
                       "at": c.created_at.isoformat()} for c, n in comments],

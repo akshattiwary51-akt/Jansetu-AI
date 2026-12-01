@@ -1,5 +1,6 @@
 """Browser smoke test against a running, seeded stack.
 Usage: BASE_URL=http://localhost:8080 DEMO_PASSWORD=... python smoke.py
+The script signs in often: run the server with LOGIN_RATE_LIMIT="60 per minute".
 Needs: pip install playwright && playwright install chromium
 """
 import importlib.util
@@ -84,6 +85,11 @@ with sync_playwright() as p:
         if name == "id.png":
             expect(page.locator("img[alt^=Preview]")).not_to_have_js_property("naturalWidth", 0)
         page.get_by_role("button", name="Close preview").click()
+
+    if marker := os.getenv("INFECTED_FILE"):  # a file the running scanner is known to flag
+        page.get_by_label("File").set_input_files(marker)
+        page.get_by_role("button", name="Upload").click()
+        expect(page.get_by_text("failed the security scan")).to_be_visible()
 
     page.goto(f"{BASE}/services/residence-certificate")
     page.get_by_role("button", name="Apply").click()
@@ -312,12 +318,45 @@ with sync_playwright() as p:
     expect(page.get_by_text(f"Smoke Department {suffix}")).to_be_visible()
 
     nav.get_by_role("link", name="Rules").click()
+    page.get_by_role("button", name="New service").click()
+    page.get_by_label("Identifier").fill(f"smoke-{suffix}")
+    page.get_by_label("Department").select_option(label=f"Smoke Department {suffix}")
+    for label, value in (("Service name", f"Smoke Permit {suffix}"), ("Description", "Synthetic"),
+                         ("Jurisdiction", "Demo State"), ("Instructions for citizens", "Apply."),
+                         ("Field 1 key", "age"), ("Field 1 label", "Age"),
+                         ("Policy title", "SAMPLE smoke rules"),
+                         ("Official source", "SAMPLE source")):
+        page.get_by_label(label).fill(value)
+    page.get_by_label("Field 1 type").select_option("number")
+    page.get_by_role("button", name="Add rule").click()
+    page.get_by_label("Form field", exact=True).select_option("age")
+    page.get_by_label("Condition", exact=True).select_option("gte")
+    page.get_by_label("Value").fill("18")
+    page.get_by_label("Condition shown to citizens").fill("SAMPLE: at least 18")
+    page.get_by_role("button", name="Create service").click()
+    page.get_by_role("button", name=f"Edit Smoke Permit {suffix}").click()
+    details = page.locator("form").filter(has=page.get_by_role("button", name="Save changes"))
+    details.get_by_label("Open to citizens").uncheck()
+    details.get_by_role("button", name="Save changes").click()
+    expect(page.get_by_role("listitem").filter(has_text=f"Smoke Permit {suffix}")
+           ).to_contain_text("Closed")
     page.get_by_role("button", name="Edit Residence Certificate").click()
     publish = page.locator("form").filter(has=page.get_by_role("button", name="Publish version"))
     publish.get_by_label("Official source").fill("SAMPLE smoke revision")
     publish.get_by_role("button", name="Publish version").click()
     expect(page.get_by_text("New version published.")).to_be_visible()
     page.screenshot(path=f"{SHOTS}/rules.png", full_page=True)
+
+    # the new officer replaces the temporary password
+    sign_out(page)
+    sign_in(page, f"officer{code}@demo.example", "Officer-pass-123")
+    page.get_by_role("link", name="New Officer").click()
+    page.get_by_label("Current password").fill("Officer-pass-123")
+    page.get_by_label("New password").fill("Officer-own-pass-456")
+    page.get_by_role("button", name="Change password").click()
+    expect(page.get_by_role("button", name="Sign out")).to_have_count(0)
+    sign_in(page, f"officer{code}@demo.example", "Officer-own-pass-456")
+    expect(page.get_by_role("heading", name="Officer workspace")).to_be_visible()
 
     phone = browser.new_page(viewport={"width": 360, "height": 740})
     phone.goto(BASE)

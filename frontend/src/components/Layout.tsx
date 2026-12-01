@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { errorMessage, signOut } from "../lib/api";
 import { homeFor } from "../lib/routes";
 import { useSession } from "../store/session";
-import { Alert, Button, buttonStyles, cn } from "./ui";
+import { Alert, Button, buttonStyles, cn, Loading } from "./ui";
 
 export default function Layout() {
   const user = useSession((s) => s.user);
@@ -49,7 +49,7 @@ export default function Layout() {
           <div className="ml-auto flex items-center gap-3 text-sm">
             {user ? (
               <>
-                <span>{user.full_name}</span>
+                <Link to="/account" title="Account and password">{user.full_name}</Link>
                 <Button variant="accent" onClick={leave}>Sign out</Button>
               </>
             ) : (
@@ -65,7 +65,7 @@ export default function Layout() {
       </header>
       <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         {error && <Alert>{error}</Alert>}
-        <Outlet />
+        <Suspense fallback={<Loading />}><Outlet /></Suspense>
       </main>
       <footer className="border-t border-slate-200 px-4 py-4 text-center text-sm text-slate-600">
         Prototype with synthetic data. Not an official government website.

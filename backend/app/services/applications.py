@@ -90,7 +90,7 @@ def _clean_value(field: dict, value):
 
 def update_form(citizen: User, application_id: int, data: dict) -> Application:
     application = _draft(citizen, application_id)
-    service = db.session.get(GovernmentService, application.service_id)
+    service = db.session.get_one(GovernmentService, application.service_id)
     fields = {f["name"]: f for f in service.form_fields}
     cleaned, errors = {}, {}
     for name, value in data.items():
@@ -115,10 +115,17 @@ def attached(application: Application) -> list[Document]:
         .where(ApplicationDocument.application_id == application.id).order_by(Document.id)))
 
 
+MAX_ATTACHED = 10
+
+
 def attach(citizen: User, application_id: int, document_id: int) -> Application:
     application = _draft(citizen, application_id)
     document = documents.owned(citizen, document_id, lock=True)
-    if document.id not in [d.id for d in attached(application)]:
+    current = [d.id for d in attached(application)]
+    if document.id not in current:
+        if len(current) >= MAX_ATTACHED:
+            raise ApiError(409, "too_many_documents",
+                           f"An application can have at most {MAX_ATTACHED} documents.")
         db.session.add(ApplicationDocument(application_id=application.id,
                                            document_id=document.id))
         db.session.commit()
@@ -146,7 +153,7 @@ def detach(citizen: User, application_id: int, document_id: int) -> Application:
 
 def missing(application: Application) -> dict:
     """What still blocks submission. Deterministic completeness only."""
-    service = db.session.get(GovernmentService, application.service_id)
+    service = db.session.get_one(GovernmentService, application.service_id)
     docs = attached(application)
     usable = {d.category for d in docs if not d.expires_on or d.expires_on >= date.today()}
     return {
@@ -170,10 +177,20 @@ def submit(citizen: User, application_id: int, consent: bool) -> Application:
         raise ApiError(422, "consent_required",
                        "Consent to share the attached documents is required to submit.")
     again = application.status == ApplicationStatus.CORRECTION_REQUIRED
+    if not again:  # a correction continues under the terms it was submitted with
+        current = db.session.get_one(GovernmentService, application.service_id)
+        if not current.is_active:
+            raise ApiError(409, "service_closed", "This service is not accepting applications.")
+        if application.policy_id != current.policies[-1].id:
+            application.policy_id = current.policies[-1].id
+            db.session.commit()
+            raise ApiError(409, "rules_changed", "The rules for this service changed after you "
+                           "started. Check them on the service page, then submit again.")
+    application.verify_attempts = 0
     transition(application, ApplicationStatus.RESUBMITTED if again
                else ApplicationStatus.SUBMITTED, citizen)
     application.submitted_at = utcnow()
-    service = db.session.get(GovernmentService, application.service_id)
+    service = db.session.get_one(GovernmentService, application.service_id)
     if service.processing_target_days:  # an internal target, only when configured
         application.deadline_at = utcnow() + timedelta(days=service.processing_target_days)
     existing = {c.document_id: c for c in db.session.scalars(select(DocumentAccessConsent).where(

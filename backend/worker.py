@@ -6,7 +6,7 @@ from app.tasks import celery
 
 __all__ = ["celery"]
 flask_app = create_app()
-_contexts = {}
+_contexts: dict = {}
 
 
 @task_prerun.connect

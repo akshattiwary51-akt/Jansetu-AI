@@ -144,7 +144,7 @@ function PolicyForm({ service, onDone }: { service: AdminService; onDone: () => 
     <Card>
       <h2 className="font-semibold">Publish new rule version</h2>
       <p className="mb-3 text-sm text-slate-600">
-        Earlier versions are kept. Applications already started stay on their version.
+        Earlier versions are kept. Submitted applications keep their version; unsent drafts move to the new one.
       </p>
       <ul className="mb-3 list-disc pl-5 text-sm">
         {service.versions.map((v) => (

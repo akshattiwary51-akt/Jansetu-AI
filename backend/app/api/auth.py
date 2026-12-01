@@ -1,4 +1,6 @@
-from flask import Blueprint, jsonify
+import time
+
+from flask import Blueprint, current_app, jsonify, request
 from flask_jwt_extended import (
     create_access_token,
     create_refresh_token,
@@ -9,6 +11,7 @@ from flask_jwt_extended import (
     unset_jwt_cookies,
 )
 
+from ..errors import ApiError
 from ..extensions import db, limiter
 from ..schemas import Forgot, Login, Register, Reset
 from ..services import audit
@@ -19,10 +22,17 @@ from .serializers import user_json
 bp = Blueprint("auth", __name__)
 
 
-def _session(user, status=200):
+def _session(user, status=200, signed_in_at=None):
     response = jsonify(access_token=create_access_token(identity=user), user=user_json(user))
-    set_refresh_cookies(response, create_refresh_token(identity=user))
+    set_refresh_cookies(response, create_refresh_token(
+        identity=user, additional_claims={"since": signed_in_at or int(time.time())}))
     return response, status
+
+
+def _account_key() -> str:
+    data = request.get_json(silent=True)
+    email = data.get("email") if isinstance(data, dict) else None
+    return f"account:{str(email).strip().lower()[:254]}"
 
 
 @bp.post("/auth/register")
@@ -38,7 +48,10 @@ def register():
 
 
 @bp.post("/auth/login")
-@limiter.limit("10 per minute")
+@limiter.limit(lambda: current_app.config["LOGIN_RATE_LIMIT"])
+# Slows password guessing against one account from many addresses; only failures count.
+@limiter.limit("30 per hour", key_func=_account_key,
+               deduct_when=lambda response: response.status_code == 401)
 def login():
     """Sign in (all roles).
     ---
@@ -57,10 +70,13 @@ def refresh():
     ---
     responses: {200: {description: OK}, 401: {description: Session ended}}
     """
-    user = current_user
-    service.revoke(get_jwt())
+    user, claims = current_user, get_jwt()
+    limit = current_app.config["SESSION_MAX_DAYS"] * 86400
+    if time.time() - claims.get("since", 0) > limit:
+        raise ApiError(401, "session_ended", "Your session has ended. Sign in again.")
+    service.revoke(claims)
     db.session.commit()
-    return _session(user)
+    return _session(user, signed_in_at=claims["since"])
 
 
 @bp.post("/auth/logout")

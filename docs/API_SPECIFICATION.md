@@ -62,4 +62,11 @@ consent_withdrawn, and transitions the state machine does not allow.
 | GET /admin/analytics | from, to (up to one year), department_id, include_simulated |
 
 ## Planned
-- Phase 6: no new endpoints decided yet
+- Nothing further planned
+
+## Limits and refusals
+409 `too_many_documents`, `service_closed`, `rules_changed`; 503 `busy` when file reading is full.
+
+## Account
+POST /me/password (current_password, password): ends all sessions. Uploads return 503
+`scanner_unavailable` when scanning is on and cannot answer.

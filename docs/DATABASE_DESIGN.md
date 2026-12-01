@@ -14,7 +14,7 @@ Source of truth: `backend/app/models/` and `backend/migrations/`.
 | eligibility_rules | service_id, policy_id; field, operator, value (JSON) |
 | documents | citizen_id; sha256; object_key unique; status UPLOADED, EXTRACTED, CITIZEN_CONFIRMED, VERIFIED, REJECTED; verified_by_id required when VERIFIED |
 | document_access_consents | document_id, application_id unique together; granted_at; revoked_at |
-| applications | reference unique; citizen_id; service_id; department_id; status; priority; form_data JSON; deadline_at; escalated_at; is_simulated |
+| applications | reference unique; citizen_id; service_id; department_id; status; priority; form_data JSON; deadline_at; escalated_at; is_simulated; redacted_at |
 | application_documents | unique(application_id, document_id) |
 | verification_reports | application_id; completeness; recommended_action |
 | verification_checks | report_id; name; status passed, failed, review_required; reason |

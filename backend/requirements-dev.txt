@@ -1,4 +1,6 @@
 -r requirements.txt
 pytest==9.2.0
 ruff==0.17.6
+mypy==2.4.1
+pip-audit
 moto[s3]==5.2.6

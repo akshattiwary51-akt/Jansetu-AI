@@ -40,6 +40,9 @@ class Application(Base):
     escalated_at = db.mapped_column(db.DateTime(timezone=True))
     is_simulated = db.mapped_column(db.Boolean, nullable=False, default=False,
                                     server_default="false")
+    verify_attempts = db.mapped_column(db.SmallInteger, nullable=False, default=0,
+                                       server_default="0")
+    redacted_at = db.mapped_column(db.DateTime(timezone=True))  # personal data removed
 
 
 class DocumentAccessConsent(Base):

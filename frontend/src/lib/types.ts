@@ -131,6 +131,7 @@ export interface QueueItem {
   assigned_to_me: boolean;
   assigned_to: string | null;
   service_slug: string;
+  redacted: boolean;
   missing_documents: string[];
   completeness: string | null;
 }

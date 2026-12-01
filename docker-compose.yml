@@ -3,7 +3,9 @@
 x-backend: &backend
   build: ./backend
   environment:
-    APP_ENV: ${APP_ENV:-development}
+    APP_ENV: ${APP_ENV:-production}
+    MOCK_MAIL_LOG_TOKENS: ${MOCK_MAIL_LOG_TOKENS:-false}
+    SESSION_MAX_DAYS: ${SESSION_MAX_DAYS:-7}
     SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
     JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY in .env}
     DATABASE_URL: postgresql+psycopg://jansetu:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/jansetu
@@ -22,11 +24,24 @@ x-backend: &backend
     AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
     AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
     AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    SCANNER: ${SCANNER:-none}
+    CLAMD_HOST: clamav
+    ALLOW_UNSCANNED_UPLOADS: ${ALLOW_UNSCANNED_UPLOADS:-false}
+    RETENTION_CLOSED_DAYS: ${RETENTION_CLOSED_DAYS:-0}
+    RETENTION_NOTIFICATION_DAYS: ${RETENTION_NOTIFICATION_DAYS:-0}
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-1}
+    LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-10 per minute}
   volumes: [documents:/data/documents]
   extra_hosts: ["host.docker.internal:host-gateway"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  mem_limit: 2g  # a hostile file can exhaust one container, not the host
+  restart: unless-stopped
+  networks: [default, vectors]
 
 services:
   postgres:
+    restart: unless-stopped
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: jansetu
@@ -39,6 +54,7 @@ services:
       retries: 20
 
   redis:
+    restart: unless-stopped
     image: redis:7-alpine
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -46,10 +62,21 @@ services:
       retries: 20
 
   chroma:
+    restart: unless-stopped
+    # ChromaDB 1.5.9 has unfixed server vulnerabilities (docs/SECURITY.md): only the backend and
+    # worker can reach it, it publishes no port and the network has no route out.
+    networks: [vectors]
+    security_opt: ["no-new-privileges:true"]
     image: chromadb/chroma:1.5.9
     environment:
       ANONYMIZED_TELEMETRY: "FALSE"
     volumes: [chromadata:/data]
+
+  clamav:
+    profiles: [scan]  # docker compose --profile scan up; set SCANNER=clamav
+    image: clamav/clamav:stable
+    volumes: [clamdata:/var/lib/clamav]
+    restart: unless-stopped
 
   minio:
     profiles: [storage]
@@ -66,12 +93,14 @@ services:
 
   migrate:
     <<: *backend
+    restart: "no"
     command: flask --app wsgi db upgrade
     depends_on:
       postgres: { condition: service_healthy }
 
   backend:
     <<: *backend
+    networks: [default, vectors, edge]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -95,15 +124,24 @@ services:
 
   frontend:
     build: ./frontend
-    ports: ["127.0.0.1:${WEB_PORT:-8081}:80"]
+    networks: [edge]
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:80"]
     depends_on:
       backend: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1/"]
       interval: 10s
 
+networks:
+  default:
+  edge:
+  vectors:
+    internal: true
+
 volumes:
   pgdata:
   documents:
   chromadata:
   miniodata:
+  clamdata:

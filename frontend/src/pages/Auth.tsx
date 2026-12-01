@@ -122,8 +122,8 @@ export function Recover() {
     <div className="mx-auto max-w-md space-y-4">
       <PageTitle title="Recover your account" />
       <Alert tone="info">
-        Email delivery is a mock in this prototype. An administrator running it in development mode
-        can read the reset code in the server log.
+        No email provider is connected in this prototype, so no code is sent. On a local demo an
+        operator can enable logging of reset codes.
       </Alert>
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
       <Card>
